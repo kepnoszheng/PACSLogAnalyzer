@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PACS日志分析助手</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Microsoft YaHei', sans-serif; background: #f5f7f9; color: #333; min-height: 100vh; }
+        
+        header { background: linear-gradient(135deg, #3498db 0%, #2980b9 100%); padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        header h1 { font-size: 26px; font-weight: bold; text-align: center; color: #fff; }
+        header p { text-align: center; margin-top: 8px; opacity: 0.95; font-size: 14px; color: #fff; }
+        
+        .container { max-width: 1400px; margin: 25px auto; padding: 0 20px; }
+        
+        .card { background: #fff; border-radius: 15px; padding: 25px; margin-bottom: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+        .card h3 { color: #3498db; margin-bottom: 20px; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+        
+        .upload-area { border: 2px dashed #3498db; border-radius: 15px; padding: 40px; text-align: center; cursor: pointer; transition: all 0.3s; }
+        .upload-area:hover { background: #f0f7ff; }
+        .upload-area #file-input { display: none; }
+        .upload-area .icon { font-size: 48px; margin-bottom: 15px; }
+        .upload-area .text { color: #666; font-size: 16px; }
+        
+        .input-section { display: flex; gap: 20px; }
+        .input-section .main-input { flex: 2; }
+        .input-section .stats-panel { flex: 1; }
+        
+        textarea { width: 100%; height: 300px; border: 2px solid #ddd; border-radius: 10px; padding: 15px; font-family: monospace; font-size: 13px; resize: vertical; }
+        textarea:focus { outline: none; border-color: #3498db; }
+        
+        .btn { padding: 12px 25px; border: none; border-radius: 25px; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.3s; }
+        .btn-primary { background: #3498db; color: white; }
+        .btn-primary:hover { background: #2980b9; transform: translateY(-2px); }
+        .btn-secondary { background: #eee; color: #555; }
+        
+        .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; }
+        .stat-card { background: #f8fafc; border-radius: 10px; padding: 20px; text-align: center; }
+        .stat-card .value { font-size: 32px; font-weight: bold; }
+        .stat-card .label { font-size: 13px; color: #666; margin-top: 5px; }
+        .stat-card.error .value { color: #e74c3c; }
+        .stat-card.warning .value { color: #f39c12; }
+        .stat-card.info .value { color: #3498db; }
+        .stat-card.total .value { color: #333; }
+        
+        .result-section { display: none; }
+        .result-section.show { display: block; }
+        
+        .error-list { max-height: 400px; overflow-y: auto; }
+        .error-item { background: #fff; border-left: 4px solid #3498db; border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        .error-item .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .error-item .category { font-weight: bold; font-size: 16px; color: #333; }
+        .error-item .count { background: #e74c3c; color: white; padding: 5px 12px; border-radius: 15px; font-size: 12px; }
+        .error-item .cause-section, .error-item .solution-section { margin-top: 15px; }
+        .error-item .section-title { font-weight: bold; color: #555; margin-bottom: 10px; font-size: 14px; }
+        .error-item .cause-list, .error-item .solution-list { list-style: none; padding: 0; }
+        .error-item .cause-list li, .error-item .solution-list li { padding: 8px 12px; background: #f8fafc; border-radius: 8px; margin-bottom: 8px; font-size: 14px; }
+        .error-item .solution-list li { background: #e8f5e9; }
+        .error-item .example { margin-top: 15px; padding: 12px; background: #f8fafc; border-radius: 8px; font-family: monospace; font-size: 12px; color: #666; }
+        
+        .severity-badge { padding: 5px 12px; border-radius: 15px; font-size: 12px; }
+        .severity-critical { background: #e74c3c; color: white; }
+        .severity-error { background: #f39c12; color: white; }
+        .severity-warning { background: #f1c40f; color: #333; }
+        
+        .tabs { display: flex; gap: 12px; margin-bottom: 20px; }
+        .tab { padding: 10px 20px; background: #fff; border: 2px solid #ddd; border-radius: 20px; cursor: pointer; font-size: 14px; }
+        .tab.active { background: #3498db; color: white; border-color: #3498db; }
+        
+        .report-preview { background: #2c3e50; color: #ecf0f1; border-radius: 10px; padding: 20px; max-height: 500px; overflow-y: auto; font-family: monospace; font-size: 13px; white-space: pre-wrap; }
+        
+        .custom-rules { margin-top: 20px; }
+        .custom-rule-item { background: #f8fafc; border-radius: 10px; padding: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+        .custom-rule-item .info { flex: 1; }
+        .custom-rule-item .name { font-weight: bold; color: #333; }
+        .custom-rule-item .pattern { font-family: monospace; font-size: 12px; color: #666; margin-top: 5px; }
+        .custom-rule-item .delete-btn { padding: 8px 15px; background: #e74c3c; color: white; border: none; border-radius: 15px; cursor: pointer; }
+        
+        .add-rule-form { background: #f8fafc; border-radius: 10px; padding: 20px; margin-top: 20px; }
+        .add-rule-form input, .add-rule-form textarea { width: 100%; padding: 10px; border: 2px solid #ddd; border-radius: 8px; margin-bottom: 10px; }
+        .add-rule-form textarea { min-height: 80px; }
+        
+        .loading { text-align: center; padding: 40px; color: #666; }
+        .loading::after { content: '分析中...'; animation: dots 1.5s infinite; }
+        @keyframes dots { 0%, 20% { content: '分析中.'; } 40% { content: '分析中..'; } 60%, 100% { content: '分析中...'; } }
+        
+        @media (max-width: 768px) {
+            .input-section { flex-direction: column; }
+            .stats-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>🔍 PACS日志分析助手</h1>
+        <p>智能解析日志，快速定位问题，提供解决方案</p>
+    </header>
+
+    <div class="container">
+        <div class="card">
+            <h3>📁 上传日志文件</h3>
+            <div class="upload-area" onclick="document.getElementById('file-input').click()">
+                <input type="file" id="file-input" accept=".log,.txt" onchange="handleFileUpload(event)">
+                <div class="icon">📂</div>
+                <div class="text">点击或拖拽日志文件到此处</div>
+                <div class="text" style="font-size:12px; color:#999; margin-top:5px;">支持 .log, .txt 格式</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>📋 或粘贴日志内容</h3>
+            <div class="input-section">
+                <div class="main-input">
+                    <textarea id="log-content" placeholder="在此粘贴日志内容..."></textarea>
+                    <div style="margin-top:15px; display:flex; gap:10px;">
+                        <button class="btn btn-primary" onclick="analyzeLog()">开始分析</button>
+                        <button class="btn btn-secondary" onclick="clearLog()">清空</button>
+                    </div>
+                </div>
+                <div class="stats-panel">
+                    <div class="stats-grid">
+                        <div class="stat-card total">
+                            <div class="value" id="stat-total">0</div>
+                            <div class="label">总行数</div>
+                        </div>
+                        <div class="stat-card error">
+                            <div class="value" id="stat-errors">0</div>
+                            <div class="label">错误数</div>
+                        </div>
+                        <div class="stat-card warning">
+                            <div class="value" id="stat-warnings">0</div>
+                            <div class="label">警告数</div>
+                        </div>
+                        <div class="stat-card info">
+                            <div class="value" id="stat-known">0</div>
+                            <div class="label">已知问题</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="result-section" id="result-section">
+            <div class="card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+                    <h3 style="margin:0;">📊 分析结果</h3>
+                    <button class="btn btn-secondary" onclick="downloadReport()">下载报告</button>
+                </div>
+                
+                <div class="tabs">
+                    <button class="tab active" onclick="showResultTab('errors')">问题列表</button>
+                    <button class="tab" onclick="showResultTab('report')">完整报告</button>
+                </div>
+                
+                <div id="errors-tab">
+                    <div class="error-list" id="error-list"></div>
+                </div>
+                
+                <div id="report-tab" style="display:none;">
+                    <pre class="report-preview" id="report-content"></pre>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>⚙️ 自定义规则</h3>
+            <p style="color:#666; margin-bottom:15px;">添加公司特有的错误识别规则</p>
+            
+            <div class="custom-rules" id="custom-rules-list"></div>
+            
+            <div class="add-rule-form">
+                <h4 style="margin-bottom:15px; color:#3498db;">添加新规则</h4>
+                <input type="text" id="rule-name" placeholder="规则名称">
+                <input type="text" id="rule-pattern" placeholder="匹配关键词或正则表达式">
+                <textarea id="rule-solutions" placeholder="解决方案（多行输入）"></textarea>
+                <button class="btn btn-primary" onclick="addCustomRule()">添加规则</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentReport = '';
+        
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            const res = await fetch('/api/upload', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await res.json();
+            
+            if (data.success) {
+                displayResults(data.analysis);
+                currentReport = data.report;
+                document.getElementById('log-content').value = '（已从文件加载）';
+            } else {
+                alert('分析失败: ' + data.error);
+            }
+        }
+        
+        async function analyzeLog() {
+            const content = document.getElementById('log-content').value.trim();
+            if (!content) {
+                alert('请输入日志内容');
+                return;
+            }
+            
+            const res = await fetch('/api/analyze', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content })
+            });
+            const data = await res.json();
+            
+            if (data.success) {
+                displayResults(data.analysis);
+                currentReport = data.report;
+            } else {
+                alert('分析失败: ' + data.error);
+            }
+        }
+        
+        function displayResults(analysis) {
+            document.getElementById('stat-total').textContent = analysis.total_lines;
+            document.getElementById('stat-errors').textContent = analysis.error_count;
+            document.getElementById('stat-warnings').textContent = analysis.warning_count;
+            document.getElementById('stat-known').textContent = Object.keys(analysis.error_summary).length;
+            
+            const errorList = document.getElementById('error-list');
+            
+            if (Object.keys(analysis.error_summary).length === 0) {
+                errorList.innerHTML = '<div style="text-align:center; padding:40px; color:#666;">未检测到已知错误模式</div>';
+            } else {
+                errorList.innerHTML = Object.entries(analysis.error_summary)
+                    .sort((a, b) => b[1].count - a[1].count)
+                    .map(([errorType, data]) => {
+                        const info = data.info;
+                        if (!info) return '';
+                        
+                        return `
+                            <div class="error-item">
+                                <div class="header">
+                                    <span class="category">${info.category}</span>
+                                    <span class="count">${data.count}次</span>
+                                </div>
+                                <div>
+                                    <span class="severity-badge ${'severity-' + info.severity}">${info.severity.toUpperCase()}</span>
+                                </div>
+                                
+                                <div class="cause-section">
+                                    <div class="section-title">🔍 可能原因</div>
+                                    <ul class="cause-list">
+                                        ${info.causes.map(c => `<li>${c}</li>`).join('')}
+                                    </ul>
+                                </div>
+                                
+                                <div class="solution-section">
+                                    <div class="section-title">✅ 建议解决方案</div>
+                                    <ul class="solution-list">
+                                        ${info.solutions.map(s => `<li>${s}</li>`).join('')}
+                                    </ul>
+                                </div>
+                                
+                                ${data.examples.length > 0 ? `
+                                    <div style="margin-top:15px;">
+                                        <div class="section-title">📝 示例日志</div>
+                                        ${data.examples.map(ex => `
+                                            <div class="example">
+                                                ${ex.timestamp ? `<strong>${ex.timestamp}</strong><br>` : ''}
+                                                ${ex.message}
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        `;
+                    }).join('');
+            }
+            
+            document.getElementById('report-content').textContent = currentReport;
+            document.getElementById('result-section').classList.add('show');
+        }
+        
+        function showResultTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById('errors-tab').style.display = tabName === 'errors' ? 'block' : 'none';
+            document.getElementById('report-tab').style.display = tabName === 'report' ? 'block' : 'none';
+        }
+        
+        function clearLog() {
+            document.getElementById('log-content').value = '';
+            document.getElementById('result-section').classList.remove('show');
+        }
+        
+        function downloadReport() {
+            const blob = new Blob([currentReport], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `pacs_log_report_${new Date().toISOString().slice(0,10)}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        async function addCustomRule() {
+            const name = document.getElementById('rule-name').value.trim();
+            const pattern = document.getElementById('rule-pattern').value.trim();
+            const solutions = document.getElementById('rule-solutions').value.trim();
+            
+            if (!name || !pattern) {
+                alert('请填写规则名称和匹配模式');
+                return;
+            }
+            
+            const res = await fetch('/api/custom_rules', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name,
+                    pattern,
+                    solutions: solutions.split('\n').filter(s => s.trim())
+                })
+            });
+            const data = await res.json();
+            
+            if (data.success) {
+                alert('规则添加成功');
+                document.getElementById('rule-name').value = '';
+                document.getElementById('rule-pattern').value = '';
+                document.getElementById('rule-solutions').value = '';
+                loadCustomRules();
+            }
+        }
+        
+        async function loadCustomRules() {
+            const res = await fetch('/api/knowledge_base');
+            const data = await res.json();
+            
+            const container = document.getElementById('custom-rules-list');
+            
+            if (data.custom_rules.length === 0) {
+                container.innerHTML = '<p style="color:#999; text-align:center; padding:20px;">暂无自定义规则</p>';
+                return;
+            }
+            
+            container.innerHTML = data.custom_rules.map(rule => `
+                <div class="custom-rule-item">
+                    <div class="info">
+                        <div class="name">${rule.name}</div>
+                        <div class="pattern">${rule.pattern}</div>
+                    </div>
+                    <button class="delete-btn" onclick="deleteCustomRule('${rule.id}')">删除</button>
+                </div>
+            `).join('');
+        }
+        
+        async function deleteCustomRule(ruleId) {
+            if (!confirm('确定删除该规则？')) return;
+            
+            const res = await fetch(`/api/custom_rules/${ruleId}`, {
+                method: 'DELETE'
+            });
+            const data = await res.json();
+            
+            if (data.success) {
+                loadCustomRules();
+            }
+        }
+        
+        loadCustomRules();
+    </script>
+</body>
+</html>
